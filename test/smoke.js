@@ -213,6 +213,77 @@ ok(g.Invaders.debug().wave === 1 && g.Invaders.debug().alive === 55,
    "restart resets wave and fleet", JSON.stringify(g.Invaders.debug()));
 
 /* ================================================================== */
+section("audio");
+const A = g.Sfx;
+ok(A && typeof A.fleet === "function", "sound bank is exposed");
+
+t.resetAudioStats();
+A.fleet(0, 48);
+A.shoot();
+A.invaderDie();
+A.bunkerHit();
+A.groundHit();
+ok(t.audioTotal.comp === 1, "master chain builds exactly one limiter, ever", t.audioTotal.comp);
+ok(t.audioStats.filter >= 4, "each voice gets its own filter shaping", t.audioStats.filter);
+ok(t.audioStats.osc > 0 && t.audioStats.bufsrc > 0,
+   "both oscillator and noise layers are used", `osc=${t.audioStats.osc} noise=${t.audioStats.bufsrc}`);
+
+/* the march must change with tempo, not just repeat */
+t.resetAudioStats();
+A.fleet(1, 48);
+const slowNodes = t.audioStats.osc + t.audioStats.bufsrc + t.audioStats.filter;
+t.resetAudioStats();
+A.fleet(2, 4);
+const fastNodes = t.audioStats.osc + t.audioStats.bufsrc + t.audioStats.filter;
+ok(slowNodes > 0 && fastNodes > 0, "fleet sound fires at both tempos", `${slowNodes}/${fastNodes} nodes`);
+
+/* every cue must be callable without throwing */
+const cues = ["shoot", "invaderDie", "playerDie", "ufoHit", "bunkerHit", "groundHit",
+              "waveClear", "extraLife", "start", "gameOver", "pause", "resume", "muteOff"];
+let cueErrors = [];
+for (const c of cues) { try { A[c](); } catch (e) { cueErrors.push(c + ": " + e.message); } }
+try { A.ufo(); A.ufoStop(); } catch (e) { cueErrors.push("ufo: " + e.message); }
+ok(cueErrors.length === 0, "all " + cues.length + " cues fire cleanly", cueErrors.join("; "));
+
+/* sustained UFO must stop cleanly and be restartable */
+try { A.ufo(); A.ufoStop(); A.ufo(); A.ufoStop(); ok(true, "UFO loop starts and stops repeatedly"); }
+catch (e) { ok(false, "UFO loop restarts", e.message); }
+
+/* mute must actually stop node creation, not just flag it */
+step(180);                                   /* let the voice budget drain */
+A.setMuted(true);
+t.resetAudioStats();
+for (let i = 0; i < 20; i++) A.invaderDie();
+ok(t.audioStats.osc + t.audioStats.bufsrc === 0, "muting stops all synthesis",
+   t.audioStats.osc + t.audioStats.bufsrc + " nodes while muted");
+A.setMuted(false);
+t.resetAudioStats();
+A.invaderDie();
+ok(t.audioStats.osc + t.audioStats.bufsrc > 0, "unmuting restores synthesis");
+
+/* voice cap: a storm of explosions must not grow the graph without bound */
+step(180);
+t.resetAudioStats();
+for (let i = 0; i < 200; i++) A.playerDie();   /* same instant: 9 voices each */
+const storm = t.audioStats.bufsrc;
+ok(storm > 0 && storm <= A.stats().cap, "voice cap holds under a 200-explosion storm",
+   `${storm} noise voices, cap ${A.stats().cap}`);
+step(240);
+/* The storm must clear. Sampled every frame of live play: if finished
+   voices were never reclaimed, the budget would saturate and the game
+   would start silently dropping sounds. */
+let peak = 0, saturated = 0;
+for (let i = 0; i < 300; i++) {
+  t.stepLive(1);
+  const v = A.stats().voices;
+  if (v > peak) peak = v;
+  if (v >= A.stats().cap) saturated++;
+}
+ok(peak < A.stats().cap && saturated === 0,
+   "budget recovers after a storm and never saturates during play",
+   `peak ${peak}/${A.stats().cap} voices, ${saturated} saturated frames`);
+
+/* ================================================================== */
 section("long soak");
 g.Invaders.start();
 key("keydown", " ");

@@ -47,6 +47,17 @@ const documentStub = {
   addEventListener(type, fn) { (listeners.document[type] = listeners.document[type] || []).push(fn); }
 };
 
+/* WebAudio stub. currentTime advances with the simulated frame clock, so
+   anything that reasons about time (like the voice budget) behaves here as
+   it does in a browser. Node creation is counted so tests can assert on it. */
+let audioClock = 0;
+const audioStats = { gain: 0, osc: 0, bufsrc: 0, filter: 0, comp: 0, buffer: 0 };
+/* Never cleared by resetAudioStats: lets a test assert something was built
+   exactly once for the whole session, not just inside the last window. */
+const audioTotal = { gain: 0, osc: 0, bufsrc: 0, filter: 0, comp: 0, buffer: 0 };
+function count(k) { audioStats[k]++; audioTotal[k]++; }
+function resetAudioStats() { for (const k of Object.keys(audioStats)) audioStats[k] = 0; }
+
 function param() {
   return {
     value: 0,
@@ -63,13 +74,29 @@ function node(extra) {
   }, extra || {});
 }
 class AudioContextStub {
-  constructor() { this.state = "running"; this.sampleRate = 44100; this.currentTime = 0; this.destination = node(); }
+  constructor() {
+    this.state = "running";
+    this.sampleRate = 44100;
+    this.destination = node();
+  }
+  get currentTime() { return audioClock; }
   resume() { this.state = "running"; }
-  createGain() { return node({ gain: param() }); }
-  createOscillator() { return node({ frequency: param(), type: "square" }); }
-  createBufferSource() { return node({ buffer: null, playbackRate: param() }); }
-  createBiquadFilter() { return node({ type: "lowpass", frequency: param(), Q: param() }); }
-  createBuffer(ch, len) { const d = new Float32Array(len); return { getChannelData() { return d; }, length: len }; }
+  createGain() { count("gain"); return node({ gain: param() }); }
+  createOscillator() { count("osc"); return node({ frequency: param(), detune: param(), type: "square" }); }
+  createBufferSource() { count("bufsrc"); return node({ buffer: null, playbackRate: param() }); }
+  createBiquadFilter() { count("filter"); return node({ type: "lowpass", frequency: param(), Q: param() }); }
+  createDynamicsCompressor() {
+    count("comp");
+    return node({
+      threshold: param(), knee: param(), ratio: param(),
+      attack: param(), release: param(), reduction: 0
+    });
+  }
+  createBuffer(ch, len) {
+    count("buffer");
+    const d = new Float32Array(len);
+    return { getChannelData() { return d; }, length: len };
+  }
 }
 
 function boot() {
@@ -99,6 +126,7 @@ function boot() {
     for (let i = 0; i < n; i++) {
       const q = rafQueue; rafQueue = [];
       clock += 1000 / 60;
+      audioClock = clock / 1000;      /* keep the audio clock in lockstep */
       for (const cb of q) cb(clock);
     }
   }
@@ -117,6 +145,7 @@ function boot() {
 
   return {
     g, store, step, key, tap, stepLive,
+    audioStats, audioTotal, resetAudioStats,
     buf: () => buf,
     clear: () => { buf = new Array(W * H).fill(null); },
     pixel: (x, y) => buf[y * W + x],

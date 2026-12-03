@@ -240,7 +240,7 @@
       fleetX += STEP_X * fleetDir;
     }
     frameFlip ^= 1;
-    Sfx.fleet(stepIndex++);
+    Sfx.fleet(stepIndex++, stepInterval());
 
     /* invaders chew through any bunker they march over */
     var bb = fleetBounds();
@@ -557,6 +557,7 @@
     /* --- wave cleared --- */
     if (invadersAlive === 0 && state === ST.PLAYING) {
       Sfx.ufoStop();
+      Sfx.waveClear();
       state = ST.WAVE_CLEAR;
       freeze = 80;
     }
@@ -567,7 +568,7 @@
   function erodeGroundAt(x) {
     groundScars.push({ x: x, life: 40 });
     if (groundScars.length > 24) groundScars.shift();
-    Sfx.bunkerHit();
+    Sfx.groundHit();
   }
 
   /* ---------------- render ---------------- */
@@ -763,10 +764,14 @@
     if (action === "start") {
       if (state === ST.TITLE || state === ST.GAME_OVER) startGame();
     } else if (action === "pause") {
-      if (state === ST.PLAYING) paused = !paused;
+      if (state === ST.PLAYING) {
+        paused = !paused;
+        if (paused) Sfx.pause(); else Sfx.resume();
+      }
     } else if (action === "mute") {
-      Sfx.setMuted(!Sfx.isMuted());
-      if (Sfx.isMuted()) Sfx.ufoStop();
+      var m = !Sfx.isMuted();
+      if (m) { Sfx.muteOn(); Sfx.setMuted(true); }   /* blip first: it is the farewell */
+      else { Sfx.setMuted(false); Sfx.muteOff(); }
     }
   }
 

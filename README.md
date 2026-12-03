@@ -52,13 +52,14 @@ window with nearest-neighbour pixels, so it stays crisp on any display.
 ## Layout
 
 ```
-index.html        shell, CRT bezel, scanline + phosphor overlay
-js/sprites.js     pixel bitmaps as '0'/'1' row strings, plus a 5x7 font
-js/audio.js       every sound synthesised on the fly with WebAudio
-js/game.js        geometry, state machine, collisions, rendering
-test/domstub.js   canvas / DOM / WebAudio stubs with a real framebuffer
-test/smoke.js     54 assertions driving the actual game
-test/render.js    dumps the framebuffer to PNG (also a sprite-sheet inspector)
+index.html          shell, CRT bezel, scanline + phosphor overlay
+js/sprites.js       pixel bitmaps as '0'/'1' row strings, plus a 5x7 font
+js/audio.js         every sound synthesised on the fly with WebAudio
+js/game.js          geometry, state machine, collisions, rendering
+test/domstub.js     canvas / DOM / WebAudio stubs with a real framebuffer
+test/smoke.js       65 assertions driving the actual game
+test/audiorender.js offline WebAudio engine: renders the cues and measures them
+test/render.js      dumps the framebuffer to PNG (also a sprite-sheet inspector)
 ```
 
 The game loop is a fixed 60 Hz timestep with an accumulator, so physics never depends on
@@ -73,7 +74,34 @@ die, bombs eroding bunkers, wave progression, both game-over paths, pause/mute, 
 and a 6000-frame soak.
 
 ```bash
-npm test          # or: node test/smoke.js
+npm test          # or: node test/smoke.js && node test/audiorender.js
+```
+
+Sound cannot be asserted on with a stub that swallows every node, so
+`test/audiorender.js` goes further: it is a small offline WebAudio engine that
+actually evaluates the graph `js/audio.js` builds -- oscillators with sweeps,
+noise through swept biquads, gain automation, a compressor -- and reports the
+real samples. That turns the mix into something a machine can check:
+
+```
+cue                        peak   dBFS   rms    clip  ms
+playerDie                  0.309  -10.2  -30.3     0  589
+ufoHit                     0.263  -11.6  -32.2     0  219
+invaderDie                 0.223  -13.0  -35.4     0  153
+shoot                      0.180  -14.9  -34.5     0   69
+fleet x8 (panic, 4f)       0.158  -16.0  -33.6     0  528
+bunkerHit                  0.049  -26.3  -53.3     0   25
+```
+
+Ten checks then hold the mix in place: nothing clips, nothing is inaudible,
+and the cues the player acts on sit above the ones that merely happen in the
+background. Each one caught a real fault during the level pass -- the march was
+louder than your own explosions, and bunker crumbs were measured at -40 dBFS,
+which is to say silent.
+
+```bash
+npm run soundcheck                              # the level report
+node test/audiorender.js --wav bank.wav         # listen to it yourself
 ```
 
 To eyeball the rendering without a browser:

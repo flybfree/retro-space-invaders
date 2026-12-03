@@ -5,7 +5,8 @@
   "private": true,
   "scripts": {
     "start": "python3 -m http.server 8000",
-    "test": "node test/smoke.js",
+    "test": "node test/smoke.js && node test/audiorender.js",
+    "soundcheck": "node test/audiorender.js",
     "shots": "node test/render.js title /tmp/opencode/invaders-title.png && node test/render.js play /tmp/opencode/invaders-play.png && node test/render.js sprites /tmp/opencode/invaders-sprites.png"
   },
   "keywords": ["game", "canvas", "space-invaders", "retro", "arcade"],
