@@ -10,5 +10,5 @@
     "shots": "node test/render.js title /tmp/opencode/invaders-title.png && node test/render.js play /tmp/opencode/invaders-play.png && node test/render.js sprites /tmp/opencode/invaders-sprites.png"
   },
   "keywords": ["game", "canvas", "space-invaders", "retro", "arcade"],
-  "license": "MIT"
+  "license": "SEE LICENSE IN LICENSE"
 }
